@@ -8,7 +8,7 @@ from llama_index.core import VectorStoreIndex, Settings
 from llama_index.vector_stores.postgres import PGVectorStore
 from llama_index.embeddings.openai import OpenAIEmbedding
 
-# Import Pydantic schema dari Phase 2
+# Import Pydantic schema yang telah diselaraskan dengan SOP Jaringan Telkom
 from schema import LaporanInspeksiLapangan
 
 def get_retriever():
@@ -49,8 +49,8 @@ def get_retriever():
 
 def extract_field_report_data(messy_report: str) -> tuple[LaporanInspeksiLapangan, list[str]]:
     """
-    Mengambil konteks SOP dari pgvector, lalu menggunakan Instructor + OpenRouter 
-    untuk mengekstrak JSON terstruktur sesuai skema LaporanInspeksiLapangan.
+    Mengambil konteks SOP dari pgvector (atau fallback lokal cerdas), lalu menggunakan 
+    Instructor + OpenRouter untuk mengekstrak JSON terstruktur sesuai SOP Inspeksi Jaringan Telkom.
     """
     load_dotenv()
     
@@ -69,8 +69,8 @@ def extract_field_report_data(messy_report: str) -> tuple[LaporanInspeksiLapanga
     )
     
     # 1. Semantic Search (RAG Retrieval Phase) dengan graceful fallback
-    # Jika API embedding OpenRouter (text-embedding-3-small) dibatasi kredit (402),
-    # sistem secara elegan membaca seksi dokumen SOP lokal yang relevan.
+    # Jika API embedding OpenRouter dibatasi kredit (402) atau timeout jaringan,
+    # sistem secara elegan membaca seksi dokumen SOP lokal yang relevan dengan aturan jaringan.
     contexts = []
     try:
         retriever = get_retriever()
@@ -79,6 +79,9 @@ def extract_field_report_data(messy_report: str) -> tuple[LaporanInspeksiLapanga
     except Exception as e:
         print(f"Info: Vector retrieval pgvector dilewati ({e}), menggunakan SOP lokal.")
         sop_file_path = os.path.join(os.path.dirname(__file__), "..", "data", "sop_inspeksi_jaringan.txt")
+        if not os.path.exists(sop_file_path):
+            sop_file_path = os.path.join(os.path.dirname(__file__), "data", "sop_inspeksi_jaringan.txt")
+            
         if os.path.exists(sop_file_path):
             with open(sop_file_path, "r", encoding="utf-8") as f:
                 sop_content = f.read()
@@ -86,24 +89,58 @@ def extract_field_report_data(messy_report: str) -> tuple[LaporanInspeksiLapanga
             lower_report = messy_report.lower()
             sections = sop_content.split("=== ")
             matched_sections = []
+            
             for sec in sections:
                 if not sec.strip():
                     continue
                 sec_clean = "=== " + sec.strip()
                 sec_lower = sec.lower()
-                if ("modem" in lower_report and "modem" in sec_lower) or \
-                   ("router" in lower_report and "router" in sec_lower) or \
-                   ("access point" in lower_report and "access point" in sec_lower) or \
-                   ("switch" in lower_report and "switch" in sec_lower) or \
-                   ("odp" in lower_report and "odp" in sec_lower) or \
-                   ("aturan umum" in sec_lower):
+                
+                # Aturan Umum Inspeksi selalu disertakan
+                if "aturan umum" in sec_lower:
                     matched_sections.append(sec_clean)
+                    continue
+                
+                # SOP Modem (ONT, ONU, wifi.id, GPON, Huawei, ZTE, LOS)
+                if "modem" in sec_lower and any(kw in lower_report for kw in [
+                    "modem", "ont", "onu", "gpon", "cpe", "huawei", "zte", "hg8245", "f609", "los", "pon"
+                ]):
+                    matched_sections.append(sec_clean)
+                    continue
+
+                # SOP Router (Cisco, MikroTik, Core, Distribusi, Gateway)
+                if "router" in sec_lower and any(kw in lower_report for kw in [
+                    "router", "cisco", "mikrotik", "routing", "core", "distribusi", "gateway", "ospf", "bgp"
+                ]):
+                    matched_sections.append(sec_clean)
+                    continue
+
+                # SOP Access Point (AP, wifi.id, UniFi, Hotspot, RSSI, PoE)
+                if "access point" in sec_lower and any(kw in lower_report for kw in [
+                    "access point", "ap", "wifi", "wifi.id", "unifi", "hotspot", "indoor", "outdoor", "rssi", "poe", "antena"
+                ]):
+                    matched_sections.append(sec_clean)
+                    continue
+
+                # SOP Switch (Catalyst, VLAN, STP, Port)
+                if "switch" in sec_lower and any(kw in lower_report for kw in [
+                    "switch", "catalyst", "managed switch", "layer 2", "layer 3", "vlan", "stp", "spanning tree", "port"
+                ]):
+                    matched_sections.append(sec_clean)
+                    continue
+
+                # SOP ODP dan ODC (Splitter, Fiber, Redaman, OPM, dBm, Pigtail)
+                if ("odp" in sec_lower or "odc" in sec_lower) and any(kw in lower_report for kw in [
+                    "odp", "odc", "splitter", "fiber", "optik", "redaman", "opm", "loss", "dbm", "pigtail", "splice", "tray"
+                ]):
+                    matched_sections.append(sec_clean)
+                    continue
             
             contexts = matched_sections if matched_sections else [sop_content]
         else:
-            contexts = ["Standard Operating Procedure (SOP) umum."]
+            contexts = ["Standard Operating Procedure (SOP) Inspeksi Jaringan Telkom umum."]
     
-    context_text = "\n\n---\n\n".join(contexts) if contexts else "Tidak ada aturan SOP yang ditemukan."
+    context_text = "\n\n---\n\n".join(contexts) if contexts else "Tidak ada aturan SOP spesifik yang ditemukan."
     
     from datetime import datetime, timedelta
     today = datetime.now()
@@ -115,7 +152,7 @@ def extract_field_report_data(messy_report: str) -> tuple[LaporanInspeksiLapanga
     current_day_id = days_id[today.strftime("%A")]
     current_date_str = f"{today.strftime('%Y-%m-%d')} ({current_day_id})"
     
-    # Membuat referensi kalender dengan bahasa Indonesia agar LLM bisa mencocokkan kata "Kamis"
+    # Referensi Kalender bahasa Indonesia agar LLM dapat mencocokkan kata waktu relatif
     calendar_lines = []
     for i in range(14):
         d = today - timedelta(days=i)
@@ -125,24 +162,30 @@ def extract_field_report_data(messy_report: str) -> tuple[LaporanInspeksiLapanga
     
     # 2. Construct the RAG Prompt
     system_message = (
-        f"Anda adalah AI asisten data ekstraksi yang ahli.\n"
+        f"Anda adalah AI asisten data ekstraksi ahli untuk Standar Operasional Prosedur (SOP) Inspeksi Perangkat Jaringan Telkom.\n"
         f"PENTING: Hari ini adalah {current_date_str}.\n"
         f"Referensi Kalender 14 hari terakhir:\n{calendar_ref}\n\n"
         "Tugas Anda adalah mengekstrak data terstruktur dari laporan inspeksi lapangan yang tidak terstruktur/berantakan.\n\n"
         "Anda HARUS mematuhi aturan Standard Operating Procedures (SOP) berikut ini ketika mengekstrak data:\n"
         f"{context_text}\n\n"
-        "Panduan Ekstraksi:\n"
-        "- Pastikan tanggal dalam format YYYY-MM-DD.\n"
-        "- Jika laporan menggunakan kata ganti waktu (contoh: 'Kamis minggu lalu', 'kemarin'), ANDA WAJIB mencocokkan nama harinya dengan tabel Referensi Kalender di atas dan mengambil tanggal yang tepat (misal jika hari ini Senin 7 Sep, Kamis minggu lalu adalah Kamis 3 Sep).\n"
-        "- Pastikan koordinat akurat.\n"
-        "- Kategori produk wajib sesuai dengan aturan baku dari SOP."
+        "Panduan Ekstraksi Berdasarkan SOP:\n"
+        "- Tanggal Inspeksi: Wajib dalam format YYYY-MM-DD. Jika laporan memakai kata waktu relatif ('kemarin', 'kamis minggu lalu'), "
+        "cocokkan nama harinya dengan tabel Referensi Kalender di atas untuk mengambil tanggal tepat.\n"
+        "- Koordinat Lokasi: Ekstrak titik latitude dan longitude secara presisi, atau 'TIDAK DITEMUKAN' jika tidak ada.\n"
+        "- Kategori Produk/Perangkat: Wajib salah satu dari: 'Modem', 'Router', 'Access Point', 'Switch', 'ODP/ODC', atau 'Lainnya'.\n"
+        "- Jumlah Stok/Perangkat: Hitung angka bulat perangkat utama. Sesuai SOP: jika tidak disebutkan, asumsikan jumlahnya adalah 1.\n"
+        "- Indikator Lampu atau Redaman: Ekstrak temuan lampu indikator (Power, LOS, PON, LAN) atau redaman optik OPM (dBm).\n"
+        "- Kondisi Fisik & Kabel: Periksa kerapian kabel fiber optik, tekukan, konektor SC/UPC/APC, kabel PoE, atau status port.\n"
+        "- Status Kepatuhan SOP: Simpulkan apakah temuan normal atau ada anomali (misal: 'Normal', 'Gangguan: LOS Merah', 'Warning: Redaman > -25 dBm')."
     )
     
     # 3. LLM Extraction (Instructor Phase) dengan auto-fallback jika model rate-limited
     fallback_models = [
         "google/gemma-4-26b-a4b-it:free",
         "openrouter/free",
+        "google/gemma-2-9b-it:free",
         "meta-llama/llama-3.3-70b-instruct:free",
+        "meta-llama/llama-3.2-11b-vision-instruct:free",
     ]
     extracted_data = None
     last_error = None
@@ -155,7 +198,7 @@ def extract_field_report_data(messy_report: str) -> tuple[LaporanInspeksiLapanga
                     {"role": "system", "content": system_message},
                     {"role": "user", "content": f"Laporan Mentah:\n{messy_report}"}
                 ],
-                max_tokens=1000
+                max_tokens=1200
             )
             if extracted_data:
                 break

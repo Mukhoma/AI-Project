@@ -237,30 +237,40 @@ if "extracted_data" in st.session_state:
     
     # Metrik Utama
     m1, m2, m3 = st.columns(3)
-    m1.metric("Kategori Produk", str(data_dict.get("kategori_produk", "-")).title())
-    m2.metric("Jumlah Stok", f"{data_dict.get('jumlah_stok', 0)}")
+    m1.metric("Kategori Perangkat", str(data_dict.get("kategori_produk", "-")).title())
+    m2.metric("Jumlah Unit", f"{data_dict.get('jumlah_stok', 1)} Unit")
     m3.metric("Tanggal Inspeksi", str(data_dict.get("tanggal_inspeksi", "-")))
     
     st.write("")
     
-    # Validasi Sistem (CoT Reasoning)
+    # Validasi Sistem (CoT Reasoning) & Status Kepatuhan SOP
     reasoning = data_dict.get("penjelasan_kalkulasi_tanggal", "")
     if reasoning:
         st.success(f"**Logika Kalibrasi AI:** {reasoning}")
+        
+    status_sop = data_dict.get("status_kepatuhan_sop")
+    if status_sop:
+        if any(w in str(status_sop).lower() for w in ["normal", "sesuai", "baik"]):
+            st.info(f"**Status Kepatuhan SOP Telkom:** {status_sop}")
+        else:
+            st.warning(f"**Status Kepatuhan SOP Telkom:** {status_sop}")
     
     # Detail Hasil (50:50)
     res_col1, res_col2 = st.columns(2, gap="large")
     
     with res_col1:
         with st.container(border=True):
-            st.markdown("#### Rincian Data Ekstraksi")
+            st.markdown("#### Rincian Data Ekstraksi (Standar SOP Telkom)")
             
             display_data = [
                 {"Atribut": "Tanggal Inspeksi", "Informasi": str(data_dict.get("tanggal_inspeksi", "-"))},
-                {"Atribut": "Kategori Produk", "Informasi": str(data_dict.get("kategori_produk", "-")).title()},
-                {"Atribut": "Jumlah Stok", "Informasi": f"{data_dict.get('jumlah_stok', 0)}"},
+                {"Atribut": "Kategori Perangkat", "Informasi": str(data_dict.get("kategori_produk", "-")).title()},
+                {"Atribut": "Jumlah Unit", "Informasi": f"{data_dict.get('jumlah_stok', 1)} Unit"},
                 {"Atribut": "Koordinat Lokasi", "Informasi": str(data_dict.get("koordinat_lokasi", "-"))},
-                {"Atribut": "Catatan Tambahan", "Informasi": str(data_dict.get("catatan_tambahan", "-"))},
+                {"Atribut": "Indikator / Redaman", "Informasi": str(data_dict.get("indikator_lampu_atau_redaman") or "-")},
+                {"Atribut": "Kondisi Fisik & Kabel", "Informasi": str(data_dict.get("kondisi_fisik_kabel") or "-")},
+                {"Atribut": "Kepatuhan SOP", "Informasi": str(data_dict.get("status_kepatuhan_sop") or "-")},
+                {"Atribut": "Catatan Tambahan", "Informasi": str(data_dict.get("catatan_tambahan") or "-")},
             ]
             st.table(pd.DataFrame(display_data).set_index("Atribut"))
             
