@@ -1,0 +1,7 @@
+Ringkasan Referensi 4: Panduan Praktik Terbaik Pemeliharaan Infrastruktur Fiber Optik dan Modem
+
+=== PRAKTIK TERBAIK PEMELIHARAAN FIBER OPTIK (FTTH) ===
+1. Kebersihan Konektor Optik: Seluruh konektor SC/UPC (biru) dan SC/APC (hijau) wajib dibersihkan menggunakan one-click cleaner sebelum disambungkan ke port ONT atau ODP untuk mencegah pantulan sinyal (return loss).
+2. Radius Tekukan Kabel (Bend Radius): Kabel drop fiber optik tidak boleh ditekuk tajam (< 30 mm) karena menyebabkan kebocoran cahaya dan lonjakan redaman optik (macrobending loss).
+3. Pengukuran OPM (Optical Power Meter): Pengukuran redaman optik dilakukan pada panjang gelombang standar GPON 1310 nm (upstream) dan 1490 nm (downstream). Batas terima ideal di sisi pelanggan umumnya antara -15 dBm hingga -25 dBm.
+4. Penanganan Lampu LOS Merah: Indikator LOS (Loss of Signal) menyala merah menandakan putusnya kabel drop, konektor terlepas, atau gangguan sinyal dari ODP ke modem pelanggan.

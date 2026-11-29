@@ -1,0 +1,7 @@
+Ringkasan Referensi 2: SEOJK Manajemen Risiko Penggunaan Teknologi Informasi (Nomor 21/SEOJK.03/2017 & Pemutakhiran)
+
+=== PRINSIP TATA KELOLA RISIKO TI & PENGGUNAAN DATA OPERASIONAL ===
+1. Pengendalian integritas data operasional wajib memiliki jejak audit (audit trail) atas setiap perubahan pencatatan aset infrastruktur.
+2. Penggunaan sistem otomatis atau kecerdasan buatan dalam pencatatan teknis wajib memiliki mekanisme validasi manusia (dual-control / review manusia) sebelum data masuk ke pelaporan resmi.
+3. Kredensial akses API, kata sandi basis data, dan data identitas pribadi tidak boleh disimpan dalam kode program atau dikirim ke pihak eksternal tanpa enkripsi dan otorisasi.
+4. Setiap kegagalan sistem atau anomali data (seperti koordinat lokasi di luar batas geografis) harus dicatat secara transparan dan ditangani oleh unit manajemen risiko operasional.

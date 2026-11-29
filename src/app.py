@@ -1,11 +1,42 @@
 import io
-import re
 import streamlit as st
 import pandas as pd
 from dotenv import load_dotenv
 
 from extractor import extract_field_report_data
 from vision_module import process_inspection_image
+from tools import validasi_koordinat_dan_wilayah
+from db_init import save_report_to_db, fetch_saved_reports
+
+
+def _build_excel_bytes(df: pd.DataFrame, sheet_name: str = "Data Laporan", table_name: str = "TabelInspeksi") -> bytes:
+    """Membuat berkas Excel (.xlsx) terformat tabel dari DataFrame."""
+    from openpyxl.worksheet.table import Table, TableStyleInfo
+    from openpyxl.utils import get_column_letter
+
+    buffer = io.BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        df.to_excel(writer, index=False, sheet_name=sheet_name)
+        worksheet = writer.sheets[sheet_name]
+
+        max_row = df.shape[0] + 1
+        max_col = df.shape[1]
+        tabel_ref = f"A1:{get_column_letter(max_col)}{max_row}"
+
+        tab = Table(displayName=table_name, ref=tabel_ref)
+        tab.tableStyleInfo = TableStyleInfo(
+            name="TableStyleMedium9",
+            showFirstColumn=False,
+            showLastColumn=False,
+            showRowStripes=True,
+            showColumnStripes=False,
+        )
+        worksheet.add_table(tab)
+
+        for idx in range(1, max_col + 1):
+            worksheet.column_dimensions[get_column_letter(idx)].width = 25
+
+    return buffer.getvalue()
 
 load_dotenv()
 
@@ -55,6 +86,10 @@ with st.sidebar:
         "Aplikasi ekstraksi data cerdas berbasis **RAG** dipadukan dengan **Instructor** "
         "untuk otomatisasi pendataan inspeksi lapangan."
     )
+    st.warning(
+        "**Pemberitahuan AI & HITL:** Sistem ini ditenagai kecerdasan buatan generatif yang dapat keliru. "
+        "Admin wajib memeriksa dan menyunting hasil ekstraksi sebelum menyimpannya ke basis data atau Excel."
+    )
     st.markdown("---")
     st.markdown(
         "**Komponen Sistem:**\n"
@@ -63,10 +98,10 @@ with st.sidebar:
         "- Vision AI (Multimodal Analysis)\n"
         "- pgvector (PostgreSQL)\n"
         "- Pydantic & Instructor (Schema Enforcement)\n"
-        "- Streamlit (Interface)"
+        "- Guardrails Lapis 1–5 + Streamlit"
     )
     st.markdown("---")
-    st.caption("Versi Multimodal Multi-Foto")
+    st.caption("Versi Multimodal Multi-Foto + Guardrails HITL")
 
 # Main Header
 st.title("Sistem Ekstraksi Laporan Inspeksi Lapangan")
@@ -234,82 +269,91 @@ if "extracted_data" in st.session_state:
     extracted_data = st.session_state["extracted_data"]
     contexts = st.session_state["contexts"]
     data_dict = extracted_data.model_dump()
-    
+
+    # Penolakan Tegas jika input di luar cakupan SOP Telkom
+    if not data_dict.get("sumber_ditemukan", True):
+        st.error(
+            "**Laporan Ditolak / Di Luar Cakupan SOP:** Input tidak mengandung informasi inspeksi perangkat "
+            "jaringan Telkom yang didukung dokumen SOP rujukan."
+        )
+
     # Metrik Utama
     m1, m2, m3 = st.columns(3)
     m1.metric("Kategori Perangkat", str(data_dict.get("kategori_produk", "-")).title())
-    m2.metric("Jumlah Unit", f"{data_dict.get('jumlah_stok', 1)} Unit")
+    m2.metric("Jumlah Unit", f"{data_dict.get('jumlah_stok', 0)} Unit")
     m3.metric("Tanggal Inspeksi", str(data_dict.get("tanggal_inspeksi", "-")))
-    
+
     st.write("")
-    
+
     # Validasi Sistem (CoT Reasoning) & Status Kepatuhan SOP
     reasoning = data_dict.get("penjelasan_kalkulasi_tanggal", "")
     if reasoning:
         st.success(f"**Logika Kalibrasi AI:** {reasoning}")
-        
+
+    bukti_kutipan = data_dict.get("kutipan_bukti_input")
+    if bukti_kutipan:
+        st.caption(f"**Kutipan Bukti Input:** \"{bukti_kutipan}\"")
+
     status_sop = data_dict.get("status_kepatuhan_sop")
     if status_sop:
         if any(w in str(status_sop).lower() for w in ["normal", "sesuai", "baik"]):
             st.info(f"**Status Kepatuhan SOP Telkom:** {status_sop}")
         else:
             st.warning(f"**Status Kepatuhan SOP Telkom:** {status_sop}")
-    
+
     # Detail Hasil (50:50)
     res_col1, res_col2 = st.columns(2, gap="large")
-    
+
     with res_col1:
         with st.container(border=True):
-            st.markdown("#### Rincian Data Ekstraksi (Standar SOP Telkom)")
-            
-            display_data = [
-                {"Atribut": "Tanggal Inspeksi", "Informasi": str(data_dict.get("tanggal_inspeksi", "-"))},
-                {"Atribut": "Kategori Perangkat", "Informasi": str(data_dict.get("kategori_produk", "-")).title()},
-                {"Atribut": "Jumlah Unit", "Informasi": f"{data_dict.get('jumlah_stok', 1)} Unit"},
-                {"Atribut": "Koordinat Lokasi", "Informasi": str(data_dict.get("koordinat_lokasi", "-"))},
-                {"Atribut": "Indikator / Redaman", "Informasi": str(data_dict.get("indikator_lampu_atau_redaman") or "-")},
-                {"Atribut": "Kondisi Fisik & Kabel", "Informasi": str(data_dict.get("kondisi_fisik_kabel") or "-")},
-                {"Atribut": "Kepatuhan SOP", "Informasi": str(data_dict.get("status_kepatuhan_sop") or "-")},
-                {"Atribut": "Catatan Tambahan", "Informasi": str(data_dict.get("catatan_tambahan") or "-")},
-            ]
-            st.table(pd.DataFrame(display_data).set_index("Atribut"))
-            
-            # Generate file Excel
-            df_export = pd.DataFrame([data_dict])
-            buffer = io.BytesIO()
-            with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
-                df_export.to_excel(writer, index=False, sheet_name='Data Laporan')
-                
-                from openpyxl.worksheet.table import Table, TableStyleInfo
-                from openpyxl.utils import get_column_letter
-                
-                workbook = writer.book
-                worksheet = writer.sheets['Data Laporan']
-                
-                max_row = df_export.shape[0] + 1
-                max_col = df_export.shape[1]
-                tabel_ref = f"A1:{get_column_letter(max_col)}{max_row}"
-                
-                tab = Table(displayName="TabelInspeksi", ref=tabel_ref)
-                style = TableStyleInfo(
-                    name="TableStyleMedium9", showFirstColumn=False,
-                    showLastColumn=False, showRowStripes=True, showColumnStripes=False
-                )
-                tab.tableStyleInfo = style
-                worksheet.add_table(tab)
-                
-                for idx, col in enumerate(df_export.columns, 1):
-                    worksheet.column_dimensions[get_column_letter(idx)].width = 25
-            
-            st.download_button(
-                label="Unduh Dokumen Excel (.xlsx)",
-                data=buffer.getvalue(),
-                file_name="hasil_inspeksi.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                type="secondary",
-                use_container_width=True
+            st.markdown("#### Review & Koreksi Manusia (Human-in-the-Loop)")
+            st.caption("Periksa dan sunting nilai tabel di bawah jika diperlukan sebelum ekspor atau simpan ke database.")
+
+            editable_df = pd.DataFrame([
+                {
+                    "tanggal_inspeksi": str(data_dict.get("tanggal_inspeksi", "")),
+                    "kategori_produk": str(data_dict.get("kategori_produk", "Lainnya")),
+                    "jumlah_stok": int(data_dict.get("jumlah_stok", 0)),
+                    "koordinat_lokasi": str(data_dict.get("koordinat_lokasi", "TIDAK DITEMUKAN")),
+                    "indikator_lampu_atau_redaman": str(data_dict.get("indikator_lampu_atau_redaman") or ""),
+                    "kondisi_fisik_kabel": str(data_dict.get("kondisi_fisik_kabel") or ""),
+                    "status_kepatuhan_sop": str(data_dict.get("status_kepatuhan_sop") or ""),
+                    "catatan_tambahan": str(data_dict.get("catatan_tambahan") or ""),
+                }
+            ])
+
+            edited_df = st.data_editor(
+                editable_df.T.rename(columns={0: "Nilai (Dapat Disunting)"}),
+                use_container_width=True,
+                key="hitl_data_editor",
             )
-            
+
+            # Gabungkan nilai hasil koreksi manusia dengan metadata non-tabel
+            final_record = dict(data_dict)
+            for field_name in editable_df.columns:
+                final_record[field_name] = edited_df.loc[field_name, "Nilai (Dapat Disunting)"]
+
+            # Generate file Excel dari data yang sudah ditinjau manusia
+            excel_bytes = _build_excel_bytes(pd.DataFrame([final_record]))
+
+            act_col1, act_col2 = st.columns(2)
+            with act_col1:
+                st.download_button(
+                    label="Unduh Dokumen Excel (.xlsx)",
+                    data=excel_bytes,
+                    file_name="hasil_inspeksi.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    type="secondary",
+                    use_container_width=True
+                )
+            with act_col2:
+                if st.button("Simpan ke Database (HITL Approved)", type="primary", use_container_width=True):
+                    ok, msg = save_report_to_db(final_record)
+                    if ok:
+                        st.success(msg)
+                    else:
+                        st.error(msg)
+
         with st.container(border=True):
             st.markdown("#### Referensi SOP (RAG)")
             if contexts:
@@ -321,52 +365,53 @@ if "extracted_data" in st.session_state:
 
     with res_col2:
         with st.container(border=True):
-            st.markdown("#### Peta Lokasi Inspeksi")
-            coord_str = str(data_dict.get("koordinat_lokasi", ""))
-            # Parser koordinat cerdas: mengenali posisi tertukar dan huruf arah (S/N/E/W)
-            lat, lon = None, None
-            try:
-                # Wajib ada titik desimal untuk menghindari salah tangkap angka biasa (seperti stok/tanggal)
-                coord_parts = re.findall(r"(-?\d+\.\d+)\s*°?\s*([SNEW]?)", coord_str, re.IGNORECASE)
-                
-                if len(coord_parts) >= 2:
-                    val1, dir1 = float(coord_parts[0][0]), coord_parts[0][1].upper()
-                    val2, dir2 = float(coord_parts[1][0]), coord_parts[1][1].upper()
-                    
-                    # Terapkan minus berdasarkan S/N/E/W jika huruf arah tersedia
-                    if dir1 == "S": val1 = -abs(val1)
-                    elif dir1 == "N": val1 = abs(val1)
-                    elif dir1 == "W": val1 = -abs(val1)
-                    elif dir1 == "E": val1 = abs(val1)
-                    
-                    if dir2 == "S": val2 = -abs(val2)
-                    elif dir2 == "N": val2 = abs(val2)
-                    elif dir2 == "W": val2 = -abs(val2)
-                    elif dir2 == "E": val2 = abs(val2)
-                    
-                    # Tentukan mana Latitude dan mana Longitude
-                    # Rule 1: Berdasarkan huruf arah
-                    if dir1 in ["N", "S"] or dir2 in ["E", "W"]:
-                        lat, lon = val1, val2
-                    elif dir1 in ["E", "W"] or dir2 in ["N", "S"]:
-                        lat, lon = val2, val1
-                    # Rule 2: Berdasarkan Range (Latitude harus antara -90 dan 90)
-                    elif abs(val1) > 90 and abs(val2) <= 90:
-                        lon, lat = val1, val2
-                    elif abs(val2) > 90 and abs(val1) <= 90:
-                        lon, lat = val2, val1
-                    else:
-                        # Fallback asumsi urutan standar: Latitude, Longitude
-                        lat, lon = val1, val2
-            except Exception:
-                pass
-            
-            if lat is not None and lon is not None:
+            st.markdown("#### Peta Lokasi Inspeksi (Guardrail Lapis 4)")
+            coord_str = str(final_record.get("koordinat_lokasi", ""))
+            coord_res = validasi_koordinat_dan_wilayah(coord_str)
+
+            if coord_res["valid"]:
+                lat, lon = coord_res["lat"], coord_res["lon"]
                 st.map(pd.DataFrame([{"lat": lat, "lon": lon}]), zoom=10, use_container_width=True)
-                st.caption(f"Koordinat: {lat:.6f}, {lon:.6f}")
+                st.caption(f"Koordinat tervalidasi: {lat:.6f}, {lon:.6f}")
+            elif coord_res["status"] == "error":
+                st.error(coord_res["pesan"])
             else:
-                st.info("Koordinat desimal (lat, lon) tidak ditemukan dalam laporan ini.")
-            
+                st.info(coord_res["pesan"])
+
 else:
     st.info("Masukkan teks laporan atau unggah foto di atas, lalu klik **Ekstrak Data Terstruktur** untuk melihat hasil analisis.")
+
+st.divider()
+
+# ==========================================
+# BAGIAN 3: RIWAYAT LAPORAN TERSIMPAN (DB)
+# ==========================================
+hist_col_title, hist_col_btn = st.columns([7, 3])
+with hist_col_title:
+    st.subheader("3. Riwayat Laporan Tersimpan (Database)")
+with hist_col_btn:
+    st.button("Muat Ulang Riwayat", use_container_width=True)
+
+ok_hist, history_rows, err_hist = fetch_saved_reports(limit=50)
+if not ok_hist:
+    st.warning(err_hist)
+elif not history_rows:
+    st.info("Belum ada laporan inspeksi yang disimpan ke database. Klik **Simpan ke Database (HITL Approved)** setelah mengekstrak laporan.")
+else:
+    df_history = pd.DataFrame(history_rows)
+    if "created_at" in df_history.columns:
+        df_history["created_at"] = df_history["created_at"].astype(str)
+    if "tanggal_inspeksi" in df_history.columns:
+        df_history["tanggal_inspeksi"] = df_history["tanggal_inspeksi"].astype(str)
+
+    st.dataframe(df_history, use_container_width=True, hide_index=True)
+
+    history_excel = _build_excel_bytes(df_history, sheet_name="Riwayat Inspeksi", table_name="TabelRiwayatInspeksi")
+    st.download_button(
+        label="Unduh Seluruh Riwayat (.xlsx)",
+        data=history_excel,
+        file_name="riwayat_inspeksi_database.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        type="secondary",
+    )
 

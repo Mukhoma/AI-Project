@@ -1,5 +1,6 @@
 # File rahasia (API Key & Password)
 .env
+*.env
 
 # Folder cache Python
 __pycache__/
@@ -10,5 +11,6 @@ __pycache__/
 venv/
 env/
 
-# File export temporary
+# File export temporary & log eksekusi lokal
 *.xlsx
+logs/

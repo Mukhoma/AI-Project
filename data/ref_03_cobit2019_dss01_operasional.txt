@@ -1,0 +1,7 @@
+Ringkasan Referensi 3: COBIT 2019 Framework - Domain DSS01 (Managed Operations)
+
+=== STANDAR OPERASIONAL PEMANTAUAN INFRASTRUKTUR TI ===
+1. DSS01.01 Prosedur Operasional: Setiap kegiatan inspeksi perangkat keras dan jaringan harus mengikuti Standar Operasional Prosedur (SOP) baku dan terdokumentasi dengan tanggal pelaksanaan pasti.
+2. DSS01.03 Pemantauan Infrastruktur: Tim operasional wajib memantau indikator kesehatan perangkat (CPU, memori, suhu rak server, utilisasi bandwidth uplink, dan alarm indikator).
+3. Penanganan Anomali: Jika ditemukan indikator peringatan (seperti beban CPU > 80%, utilisasi port > 70%, atau redaman optik melewati ambang batas), teknisi wajib mendokumentasikan catatan temuan dan menindaklanjutinya ke manajemen insiden.
+4. Verifikasi Aset Lapangan: Konsistensi antara jumlah fisik perangkat di lapangan dan catatan inventaris digital harus diaudit secara berkala.

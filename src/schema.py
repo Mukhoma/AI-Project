@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from datetime import date
 from typing import Optional, Literal
 
@@ -8,35 +8,41 @@ KategoriPerangkatType = Literal[
     "modem", "router", "access point", "switch", "odp/odc", "odp", "odc", "lainnya"
 ]
 
+
 class LaporanInspeksiLapangan(BaseModel):
     """
     Schema Pydantic untuk ekstraksi data terstruktur dari Laporan Inspeksi Lapangan.
-    Disesuaikan penuh dengan Standar Operasional Prosedur (SOP) Inspeksi Jaringan Telkom.
+    Disesuaikan dengan SOP Inspeksi Jaringan Telkom serta persyaratan grounding dan guardrails.
     """
+    sumber_ditemukan: bool = Field(
+        default=True,
+        description=(
+            "Bernilai True jika input adalah laporan inspeksi jaringan valid yang didukung dokumen SOP; "
+            "bernilai False jika input bukan laporan inspeksi atau pertanyaannya di luar cakupan dokumen SOP."
+        )
+    )
     penjelasan_kalkulasi_tanggal: str = Field(
-        ..., 
-        description="Langkah-langkah logika penalaran Anda dalam mencocokkan kata ganti waktu di teks dengan Referensi Kalender untuk mendapatkan tanggal yang tepat."
+        ...,
+        description="Langkah-langkah logika penalaran dalam mencocokkan kata ganti waktu di teks dengan Referensi Kalender."
     )
     tanggal_inspeksi: date = Field(
-        ..., 
+        ...,
         description="Tanggal inspeksi lapangan dilakukan (format wajib YYYY-MM-DD)."
     )
     koordinat_lokasi: str = Field(
-        ..., 
-        description="Koordinat lokasi inspeksi (format latitude, longitude atau nama lokasi fisik)."
+        ...,
+        description="Koordinat lokasi inspeksi (format latitude, longitude atau 'TIDAK DITEMUKAN')."
     )
     kategori_produk: KategoriPerangkatType = Field(
-        ..., 
+        ...,
         description=(
-            "Kategori perangkat jaringan yang diinspeksi sesuai SOP Telkom. "
-            "Pilih salah satu dari: 'Modem' (ONT/ONU/wifi.id/CPE), 'Router' (distribusi/core/Cisco/MikroTik), "
-            "'Access Point' (AP indoor/outdoor/wifi.id), 'Switch' (Layer 2/Layer 3/Catalyst), "
-            "'ODP/ODC' (Optical Distribution Point/Cabinet/Splitter), atau 'Lainnya'."
+            "Kategori perangkat jaringan sesuai SOP Telkom: 'Modem', 'Router', 'Access Point', "
+            "'Switch', 'ODP/ODC', atau 'Lainnya' (gunakan 'Lainnya' jika tidak cocok atau sumber_ditemukan=False)."
         )
     )
     jumlah_stok: int = Field(
         default=1,
-        description="Jumlah unit perangkat yang diinspeksi. Sesuai Aturan Umum SOP: jika tidak disebutkan, asumsikan 1."
+        description="Jumlah unit perangkat yang diinspeksi (angka bulat 0-10000). Jika bukan laporan inspeksi, isi 0; jika tidak disebut pada laporan sah, asumsikan 1."
     )
     indikator_lampu_atau_redaman: Optional[str] = Field(
         None,
@@ -48,9 +54,27 @@ class LaporanInspeksiLapangan(BaseModel):
     )
     status_kepatuhan_sop: Optional[str] = Field(
         None,
-        description="Status kesesuaian dengan SOP Telkom (contoh: 'Normal / Sesuai Standar', 'Warning: Redaman > -25 dBm', 'Gangguan: LOS Merah', atau 'Peringatan: Port Rusak')."
+        description="Status kesesuaian dengan SOP Telkom (contoh: 'Normal / Sesuai Standar', 'Warning: Redaman > -25 dBm', 'Gangguan: LOS Merah', atau 'TIDAK ADA DI SUMBER SOP')."
+    )
+    kutipan_bukti_input: Optional[str] = Field(
+        None,
+        description="Kutipan langsung singkat dari teks input mentah yang mendasari klasifikasi kategori dan temuan."
+    )
+    sumber_sop_dirujuk: list[str] = Field(
+        default_factory=list,
+        description="Daftar nama seksi atau dokumen SOP rujukan yang mendukung ekstraksi ini."
     )
     catatan_tambahan: Optional[str] = Field(
-        None, 
+        None,
         description="Rangkuman catatan temuan lapangan, nomor seri perangkat, MAC address, atau rekomendasi perbaikan."
     )
+
+    @field_validator("jumlah_stok")
+    @classmethod
+    def validate_jumlah_stok(cls, v: int) -> int:
+        """Guardrail Lapis 4: menolak jumlah unit negatif atau lonjakan manipulatif ekstrem."""
+        if v < 0:
+            raise ValueError("Jumlah unit tidak boleh bernilai negatif.")
+        if v > 10000:
+            raise ValueError("Jumlah unit melebihi batas wajar inspeksi satu lokasi (maksimal 10.000).")
+        return v

@@ -3,13 +3,13 @@
 - Nama            : Muhammad Khoiruddin Marzuq
 - NIM             : 10231065
 - Program studi   : Sistem Informasi
-- Kode peserta K  : [ISI DENGAN NOMOR URUT ANDA]
+- Kode peserta K  : 12
 
 ## Angka lingkup saya
-- Dokumen rujukan minimum : 5 + (K mod 4) = ___[cite: 7]
-- Kasus uji minimum       : 12 + (K mod 6) = ___[cite: 7]
-- Tool minimum            : 2 + (K mod 2) = ___[cite: 7]
-- Mode keluaran tambahan  : [coret yang tidak perlu: wajib (K genap) / tidak wajib (K ganjil)][cite: 7]
+- Dokumen rujukan minimum : 5 + (12 mod 4) = 5 dokumen
+- Kasus uji minimum       : 12 + (12 mod 6) = 12 kasus uji
+- Tool minimum            : 2 + (12 mod 2) = 2 tool
+- Mode keluaran tambahan  : wajib (K genap: ringkasan metrik & ekspor Excel)
 
 ## 1. Persoalan
 Judul kerja produk :
@@ -51,7 +51,7 @@ Apa yang terjadi bila keluarannya salah, dan siapa yang menanggungnya :
     Basis data akan merekam data anomali (misalnya titik lokasi terlempar ke wilayah yang salah atau jumlah stok perangkat keliru), yang menuntut analis data atau admin operasional untuk melakukan koreksi manual melalui antarmuka sistem sebelum data digunakan untuk pelaporan akhir.
 
 ## 4. Dokumen rujukan
-*(Catatan: Sesuaikan baris di bawah agar mencapai total "5 + (K mod 4)"[cite: 7])*
+*(Catatan: Sesuaikan baris di bawah agar mencapai total "5 + (K mod 4)")*
 
 | # | Judul | Penerbit / asal | Tahun | Halaman | Status kelayakan |
 |---|---|---|---|---|---|
@@ -62,18 +62,18 @@ Apa yang terjadi bila keluarannya salah, dan siapa yang menanggungnya :
 | 5 | ITIL 4 Foundation - Service Value System (Insiden & Aset) | AXELOS | 2019 | >3 | Layak |
 
 Konfirmasi:
-[x] Seluruh dokumen sah saya pakai[cite: 7]
-[x] Tidak ada data pribadi orang sungguhan di dalamnya[cite: 7]
-[x] Sedikitnya enam pertanyaan uji saya terjawab oleh kumpulan ini[cite: 7]
+[x] Seluruh dokumen sah saya pakai
+[x] Tidak ada data pribadi orang sungguhan di dalamnya
+[x] Sedikitnya enam pertanyaan uji saya terjawab oleh kumpulan ini
 
 ## 5. Uji lima kriteria penolakan
 Untuk masing-masing, tulis LOLOS beserta alasan satu kalimat.
 
-1. AI tidak dipaksakan pada persoalan deterministik : LOLOS. Karena teks berantakan dan pembacaan foto inspeksi tidak bisa dipecahkan dengan pemrograman berbasis aturan statis murni[cite: 7].
-2. Keluaran dapat dibuktikan benar atau salah      : LOLOS. JSON terstruktur yang dihasilkan dengan mudah dicocokkan kembali terhadap foto visual dan teks masukan aslinya[cite: 7].
-3. Sumber pengetahuan tersedia dan sah             : LOLOS. Pengetahuan diinjeksi via RAG menggunakan SOP jaringan teknis dan pedoman tata kelola TI publik/sintetik[cite: 7].
-4. Tidak bergantung pada data pribadi nyata        : LOLOS. Fokus objek ekstraksi murni seputar koordinat infrastruktur dan kondisi perangkat keras jaringan[cite: 7].
-5. Lingkupnya muat dikerjakan seorang diri 12 minggu : LOLOS. Arsitektur modul RAG, Validasi Pydantic, Vision Multimodal, dan UI telah dirancang secara iteratif[cite: 7].
+1. AI tidak dipaksakan pada persoalan deterministik : LOLOS. Karena teks berantakan dan pembacaan foto inspeksi tidak bisa dipecahkan dengan pemrograman berbasis aturan statis murni.
+2. Keluaran dapat dibuktikan benar atau salah      : LOLOS. JSON terstruktur yang dihasilkan dengan mudah dicocokkan kembali terhadap foto visual dan teks masukan aslinya.
+3. Sumber pengetahuan tersedia dan sah             : LOLOS. Pengetahuan diinjeksi via RAG menggunakan SOP jaringan teknis dan pedoman tata kelola TI publik/sintetik.
+4. Tidak bergantung pada data pribadi nyata        : LOLOS. Fokus objek ekstraksi murni seputar koordinat infrastruktur dan kondisi perangkat keras jaringan.
+5. Lingkupnya muat dikerjakan seorang diri 12 minggu : LOLOS. Arsitektur modul RAG, Validasi Pydantic, Vision Multimodal, dan UI telah dirancang secara iteratif.
 
 ## 6. Batas yang saya tetapkan sendiri
 Produk ini TIDAK dimaksudkan untuk :
@@ -85,7 +85,7 @@ Menjatuhkan vonis final bahwa suatu alat jaringan rusak secara permanen dan haru
 ## 7. Rencana lapisan
 | Blok | Yang akan saya tambahkan | Risiko terbesar |
 |---|---|---|
-| B — Kendali (Mgg 4–6) | Implementasi Instructor dengan model Pydantic untuk ekstraksi JSON ketat via OpenRouter (Gemma). UI awal memakai Streamlit[cite: 7]. | Model bahasa "berhalusinasi" menyimpang dari format skema JSON yang dipaksakan. |
-| C — Grounding (Mgg 7–9) | Penyatuan LlamaIndex dan penyimpanan pgvector (Supabase) untuk membaca SOP Inspeksi Jaringan[cite: 7]. | Kegagalan *connection pooling* ke basis data awan dan inakurasi pengambilan dokumen vektor. |
-| D — Agentic (Mgg 10–13) | Penambahan fungsi Multimodal Vision untuk menganalisis batch unggahan banyak foto sekaligus[cite: 7]. | Latensi pemrosesan (API lambat) akibat beban pembacaan berlapis pada banyak resolusi foto. |
-| E — Kematangan (Mgg 14–16) | Integrasi tabel `st.data_editor` untuk koreksi manusia langsung di UI dan penyimpanan data riwayat ke tabel relasional Supabase[cite: 7]. | Sinkronisasi alur data dan batasan komponen UI untuk pengalaman interaksi *real-time* yang ideal. |
+| B — Kendali (Mgg 4–6) | Implementasi Instructor dengan model Pydantic untuk ekstraksi JSON ketat via OpenRouter (Gemma). UI awal memakai Streamlit. | Model bahasa "berhalusinasi" menyimpang dari format skema JSON yang dipaksakan. |
+| C — Grounding (Mgg 7–9) | Penyatuan LlamaIndex dan penyimpanan pgvector (Supabase) untuk membaca SOP Inspeksi Jaringan. | Kegagalan *connection pooling* ke basis data awan dan inakurasi pengambilan dokumen vektor. |
+| D — Agentic (Mgg 10–13) | Penambahan fungsi Multimodal Vision untuk menganalisis batch unggahan banyak foto sekaligus. | Latensi pemrosesan (API lambat) akibat beban pembacaan berlapis pada banyak resolusi foto. |
+| E — Kematangan (Mgg 14–16) | Integrasi tabel `st.data_editor` untuk koreksi manusia langsung di UI dan penyimpanan data riwayat ke tabel relasional Supabase. | Sinkronisasi alur data dan batasan komponen UI untuk pengalaman interaksi *real-time* yang ideal. |

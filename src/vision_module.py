@@ -53,8 +53,8 @@ def optimize_image(image_bytes: bytes, max_dim: int = 1600) -> tuple[bytes, str]
 # Daftar model Vision gratis di OpenRouter dengan mekanisme fallback otomatis
 FALLBACK_VISION_MODELS = [
     "google/gemma-4-26b-a4b-it:free",
-    "openrouter/free",
     "meta-llama/llama-3.2-11b-vision-instruct:free",
+    "openrouter/free",
     "google/gemini-2.0-flash-exp:free",
 ]
 

@@ -1,0 +1,6 @@
+Ringkasan Referensi 5: ITIL 4 Foundation - Service Value System (Incident & IT Asset Management)
+
+=== PENGELOLAAN ASET TI DAN INSIDEN LAPANGAN (ITIL 4) ===
+1. IT Asset Management (ITAM): Setiap aset jaringan (Modem/ONT, Router, Switch, Access Point, ODP) harus tercatat akurat dalam register aset meliputi kategori baku, jumlah unit, lokasi geografis, dan status kondisi terkini.
+2. Incident Management: Gangguan perangkat di lapangan harus diklasifikasikan dan diprioritaskan berdasarkan dampak layanan (misalnya gangguan core router atau ODP berdampak masif dibandingkan satu CPE pelanggan).
+3. Kontrol Perubahan & Kualitas Data: Pembaruan data pada basis data aset operasional tidak boleh dilakukan secara otomatis tanpa validasi kualitas data guna mencegah kerusakan integritas register aset.
