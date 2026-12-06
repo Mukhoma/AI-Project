@@ -2,53 +2,30 @@ import os
 import json
 import time
 from datetime import datetime, timedelta
-from urllib.parse import urlparse
 
 import instructor
 from openai import OpenAI
 from dotenv import load_dotenv
 
 from llama_index.core import VectorStoreIndex, Settings
-from llama_index.vector_stores.postgres import PGVectorStore
-from llama_index.embeddings.openai import OpenAIEmbedding
 
 from schema import LaporanInspeksiLapangan
 from tools import cari_aturan_sop_lokal
+from rag_utils import get_embed_model, get_pgvector_store
 
-SIMILARITY_THRESHOLD = 0.70
+# Ambang batas minimum cosine similarity untuk embedding lokal 384-dim pada pgvector
+SIMILARITY_THRESHOLD = 0.16
 
 
 def get_retriever():
     """
-    Menghubungkan ke database pgvector dan mengembalikan LlamaIndex retriever.
+    Menghubungkan ke database pgvector memakai embedding lokal (Rp 0,-, tanpa kredit API)
+    dan mengembalikan LlamaIndex retriever top-4 lintas seluruh 5 dokumen rujukan.
     """
-    db_url_str = os.getenv("DATABASE_URL")
-    if not db_url_str:
-        raise ValueError("DATABASE_URL belum diatur di file .env")
-
-    parsed_url = urlparse(db_url_str)
-
-    or_api_key = os.getenv("OPENROUTER_API_KEY")
-    or_base_url = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
-
-    Settings.embed_model = OpenAIEmbedding(
-        api_key=or_api_key,
-        api_base=or_base_url,
-        model="text-embedding-3-small",
-    )
-
-    vector_store = PGVectorStore.from_params(
-        database=parsed_url.path[1:],
-        host=parsed_url.hostname,
-        password=parsed_url.password,
-        port=parsed_url.port or 5432,
-        user=parsed_url.username,
-        table_name="document_chunks",
-        embed_dim=1536,
-    )
-
+    Settings.embed_model = get_embed_model()
+    vector_store = get_pgvector_store()
     index = VectorStoreIndex.from_vector_store(vector_store=vector_store)
-    return index.as_retriever(similarity_top_k=3)
+    return index.as_retriever(similarity_top_k=4)
 
 
 def _write_trace_log(trace_entry: dict) -> None:
@@ -60,14 +37,13 @@ def _write_trace_log(trace_entry: dict) -> None:
         with open(log_path, "a", encoding="utf-8") as f:
             f.write(json.dumps(trace_entry, ensure_ascii=False, default=str) + "\n")
     except Exception:
-        # Kegagalan penulisan log tidak boleh mematahkan alur utama aplikasi
         pass
 
 
 def extract_field_report_data(messy_report: str) -> tuple[LaporanInspeksiLapangan, list[str]]:
     """
-    Mengambil konteks SOP dari pgvector (dengan filter threshold) atau fallback lokal
-    berbasis batas kata di tools.py, lalu mengekstrak JSON terstruktur via Instructor.
+    Mengambil konteks dari pgvector (seluruh 5 dokumen rujukan dengan filter threshold)
+    atau fallback lokal di tools.py, lalu mengekstrak JSON terstruktur via Instructor.
     """
     load_dotenv()
     start_time = time.time()
@@ -79,10 +55,10 @@ def extract_field_report_data(messy_report: str) -> tuple[LaporanInspeksiLapanga
         raise ValueError("OPENROUTER_API_KEY belum diatur di file .env.")
 
     client = instructor.from_openai(
-        OpenAI(base_url=or_base_url, api_key=or_api_key)
+        OpenAI(base_url=or_base_url, api_key=or_api_key, timeout=30.0)
     )
 
-    # 1. Semantic Search (RAG Retrieval Phase) dengan similarity threshold & graceful fallback
+    # 1. Semantic Search (RAG Retrieval Phase) via pgvector + embedding lokal, dengan fallback lokal
     contexts: list[str] = []
     retrieval_mode = "pgvector"
     try:
@@ -95,7 +71,7 @@ def extract_field_report_data(messy_report: str) -> tuple[LaporanInspeksiLapanga
         ]
     except Exception as e:
         retrieval_mode = "local_fallback"
-        print(f"Info: Vector retrieval pgvector dilewati ({e}), menggunakan SOP lokal.")
+        print(f"Info: Vector retrieval pgvector dilewati ({e}), menggunakan rujukan lokal.")
         contexts = cari_aturan_sop_lokal(messy_report)
 
     has_sop_context = len(contexts) > 0
@@ -120,13 +96,13 @@ def extract_field_report_data(messy_report: str) -> tuple[LaporanInspeksiLapanga
         calendar_lines.append(f"- {d.strftime('%Y-%m-%d')} ({day_id})")
     calendar_ref = "\n".join(calendar_lines)
 
-    # 2. Construct the RAG Prompt dengan penolakan tegas jika tidak ada di sumber
+    # 2. Construct the RAG Prompt
     system_message = (
         f"Anda adalah AI asisten ekstraksi ahli untuk Standar Operasional Prosedur (SOP) Inspeksi Perangkat Jaringan Telkom.\n"
         f"PENTING: Hari ini adalah {current_date_str}.\n"
         f"Referensi Kalender 14 hari terakhir:\n{calendar_ref}\n\n"
         "Tugas Anda adalah mengekstrak data terstruktur dari laporan inspeksi lapangan.\n\n"
-        "Konteks SOP Rujukan:\n"
+        "Konteks Dokumen Rujukan (SOP & Tata Kelola):\n"
         f"{context_text}\n\n"
         "Panduan Ekstraksi & Penolakan Tegas:\n"
         "- Jika konteks di atas menyatakan 'TIDAK ADA DOKUMEN SOP YANG RELEVAN' ATAU input jelas bukan laporan inspeksi jaringan "
@@ -138,10 +114,10 @@ def extract_field_report_data(messy_report: str) -> tuple[LaporanInspeksiLapanga
         "- Koordinat Lokasi: Ekstrak latitude dan longitude apa adanya dari input, atau 'TIDAK DITEMUKAN' jika tidak ada.\n"
         "- Kategori Produk/Perangkat: Wajib salah satu dari: 'Modem', 'Router', 'Access Point', 'Switch', 'ODP/ODC', atau 'Lainnya'.\n"
         "- Jumlah Unit: Angka bulat (0–10000). Jika laporan sah tidak menyebut jumlah, asumsikan 1 sesuai Aturan Umum SOP.\n"
-        "- Wajib isi kutipan_bukti_input (kutipan langsung singkat dari input) dan sumber_sop_dirujuk (daftar nama seksi SOP yang dirujuk)."
+        "- Wajib isi kutipan_bukti_input (kutipan langsung singkat dari input) dan sumber_sop_dirujuk (daftar nama seksi/dokumen rujukan)."
     )
 
-    # 3. LLM Extraction (Instructor Phase) dengan auto-fallback jika model rate-limited
+    # 3. LLM Extraction (Instructor Phase)
     fallback_models = [
         "google/gemma-4-26b-a4b-it:free",
         "openrouter/free",

@@ -86,10 +86,6 @@ with st.sidebar:
         "Aplikasi ekstraksi data cerdas berbasis **RAG** dipadukan dengan **Instructor** "
         "untuk otomatisasi pendataan inspeksi lapangan."
     )
-    st.warning(
-        "**Pemberitahuan AI & HITL:** Sistem ini ditenagai kecerdasan buatan generatif yang dapat keliru. "
-        "Admin wajib memeriksa dan menyunting hasil ekstraksi sebelum menyimpannya ke basis data atau Excel."
-    )
     st.markdown("---")
     st.markdown(
         "**Komponen Sistem:**\n"
@@ -357,8 +353,22 @@ if "extracted_data" in st.session_state:
         with st.container(border=True):
             st.markdown("#### Referensi SOP (RAG)")
             if contexts:
-                for i, ctx in enumerate(contexts):
-                    with st.expander(f"Potongan SOP #{i+1}", expanded=(i == 0)):
+                kat_lower = str(final_record.get("kategori_produk", "")).lower()
+                kat_terms = [t for t in kat_lower.replace("/", " ").split() if t and t != "lainnya"]
+
+                def _ctx_priority(ctx_text: str) -> tuple[int, int]:
+                    low = ctx_text.lower()
+                    matches_kat = 0 if (kat_terms and any(t in low for t in kat_terms)) else 1
+                    is_main_sop = 0 if "sop_inspeksi_jaringan.txt" in low else 1
+                    return (matches_kat, is_main_sop)
+
+                sorted_contexts = sorted(contexts, key=_ctx_priority)
+                for i, ctx in enumerate(sorted_contexts):
+                    lines = [ln.strip() for ln in ctx.splitlines() if ln.strip()]
+                    src_label = lines[0].replace("[Sumber Dokumen:", "").rstrip("]").strip() if lines and lines[0].startswith("[Sumber Dokumen:") else "Dokumen SOP"
+                    sec_line = next((ln.replace("===", "").strip() for ln in lines if "===" in ln), "")
+                    title = f"Potongan #{i+1} — {src_label}" + (f" ({sec_line})" if sec_line else "")
+                    with st.expander(title, expanded=(i == 0)):
                         st.write(ctx)
             else:
                 st.info("Tidak ada aturan SOP spesifik yang ditarik untuk laporan ini.")

@@ -26,6 +26,22 @@ SOP_SECTION_KEYWORDS: dict[str, list[str]] = {
     ],
 }
 
+# Pemetaan 4 dokumen rujukan pendamping di folder data/ (melengkapi 5 dokumen lingkup K=12)
+SUPPLEMENTAL_REF_KEYWORDS: dict[str, list[str]] = {
+    "ref_02_seojk_manajemen_risiko_ti.txt": [
+        "seojk", "manajemen risiko", "audit trail", "dual-control", "kredensial", "integritas data"
+    ],
+    "ref_03_cobit2019_dss01_operasional.txt": [
+        "cobit", "dss01", "cpu", "memori", "utilitas", "utilisasi", "uplink", "suhu rak", "inventaris"
+    ],
+    "ref_04_panduan_pemeliharaan_fiber_optik.txt": [
+        "fiber", "optik", "ftth", "opm", "redaman", "los", "sc/upc", "sc/apc", "konektor", "tekukan", "bend radius"
+    ],
+    "ref_05_itil4_insiden_dan_aset.txt": [
+        "itil", "itam", "insiden", "register aset", "dampak layanan"
+    ],
+}
+
 
 def _resolve_data_path(filename: str) -> str:
     """Mencari berkas di folder data/ relatif terhadap lokasi skrip atau root kerja."""
@@ -141,28 +157,29 @@ def validasi_koordinat_dan_wilayah(koordinat_str: str) -> Dict[str, Any]:
 
 def cari_aturan_sop_lokal(messy_report: str) -> list[str]:
     """
-    Mencari seksi SOP teknis yang relevan dari data/sop_inspeksi_jaringan.txt
-    dengan pencocokan batas kata (word-boundary) dan isolasi judul seksi.
+    Mencari seksi relevan dari seluruh 5 dokumen rujukan di folder data/
+    (sop_inspeksi_jaringan.txt serta ref_02 s.d. ref_05) menggunakan pencocokan
+    batas kata (word-boundary) dan isolasi judul seksi.
 
-    Mengembalikan daftar seksi yang cocok. Jika tidak ada satu pun perangkat atau
-    istilah teknis jaringan yang cocok, mengembalikan list kosong [] agar sistem
-    dapat menolak secara jujur (tidak membanjiri konteks dengan seluruh file SOP).
+    Mengembalikan daftar seksi bertag [Sumber Dokumen: <nama_file>]. Jika tidak ada
+    perangkat atau istilah teknis jaringan/tata kelola yang cocok, mengembalikan [].
     """
     sop_file_path = _resolve_data_path("sop_inspeksi_jaringan.txt")
     if not sop_file_path:
         return []
 
+    data_dir = os.path.dirname(sop_file_path)
+    lower_report = messy_report.lower()
+
     with open(sop_file_path, "r", encoding="utf-8") as f:
         sop_content = f.read()
 
-    lower_report = messy_report.lower()
     sections = [s.strip() for s in sop_content.split("=== ") if s.strip()]
-
     general_section = None
     matched_device_sections: list[str] = []
 
     for sec in sections:
-        sec_clean = "=== " + sec
+        sec_clean = f"[Sumber Dokumen: sop_inspeksi_jaringan.txt]\n=== {sec}"
         header_lower = sec.splitlines()[0].lower()
 
         if "aturan umum" in header_lower:
@@ -174,11 +191,30 @@ def cari_aturan_sop_lokal(messy_report: str) -> list[str]:
                 matched_device_sections.append(sec_clean)
                 break
 
-    # Hanya sertakan Aturan Umum jika minimal ada satu perangkat/topik inspeksi jaringan yang terdeteksi
-    if matched_device_sections:
-        return ([general_section] if general_section else []) + matched_device_sections
+    # Cari kecocokan pada 4 dokumen rujukan pendamping (SEOJK, COBIT, Fiber Optik, ITIL 4)
+    matched_ref_sections: list[str] = []
+    for ref_filename, ref_keywords in SUPPLEMENTAL_REF_KEYWORDS.items():
+        ref_path = os.path.join(data_dir, ref_filename)
+        if not os.path.exists(ref_path):
+            continue
+        if any(_contains_keyword(lower_report, kw) for kw in ref_keywords):
+            with open(ref_path, "r", encoding="utf-8") as rf:
+                ref_raw = rf.read().strip()
+            ref_parts = [p.strip() for p in ref_raw.split("=== ") if p.strip()]
+            for part in ref_parts:
+                # Lewati baris pembuka judul jika ada seksi isi setelahnya
+                if len(ref_parts) > 1 and part == ref_parts[0]:
+                    continue
+                matched_ref_sections.append(f"[Sumber Dokumen: {ref_filename}]\n=== {part}")
 
-    # Cek apakah laporan setidaknya menyinggung istilah inspeksi jaringan umum
+    if matched_device_sections or matched_ref_sections:
+        results: list[str] = []
+        if general_section:
+            results.append(general_section)
+        results.extend(matched_device_sections)
+        results.extend(matched_ref_sections)
+        return results
+
     if any(_contains_keyword(lower_report, kw) for kw in ["inspeksi", "perangkat jaringan", "telkom"]):
         return [general_section] if general_section else []
 

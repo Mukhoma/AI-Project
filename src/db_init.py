@@ -2,9 +2,10 @@ import os
 import json
 import psycopg2
 from dotenv import load_dotenv
+from rag_utils import EMBED_DIM
 
 
-def _get_db_connection(autocommit: bool = False, connect_timeout: int = 8):
+def _get_db_connection(autocommit: bool = False, connect_timeout: int = 25):
     """Membuka koneksi PostgreSQL menggunakan DATABASE_URL dari .env."""
     load_dotenv()
     db_url = os.getenv("DATABASE_URL")
@@ -64,13 +65,13 @@ def init_db():
         _ensure_reports_table_schema(cursor)
         print("-> Verified/Updated 'laporan_inspeksi' table for structured extracted data.")
 
-        create_chunks_table = """
+        create_chunks_table = f"""
         CREATE TABLE IF NOT EXISTS document_chunks (
             id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
             document_id VARCHAR(255),
             text TEXT NOT NULL,
             metadata JSONB,
-            embedding vector(1536)
+            embedding vector({EMBED_DIM})
         );
         """
         cursor.execute(create_chunks_table)

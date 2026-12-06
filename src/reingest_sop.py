@@ -1,52 +1,39 @@
 """
-Script untuk menghapus data chunk SOP lama dari pgvector
-dan melakukan re-ingest dokumen SOP yang sudah diperbarui.
+Script untuk membersihkan tabel vector lama (termasuk migrasi dimensi vector 1536 -> 384)
+dan melakukan re-ingest seluruh 5 dokumen rujukan di folder data/ ke pgvector.
 """
-import os
-import psycopg2
-from dotenv import load_dotenv
+from db_init import _get_db_connection, init_db
+from ingest import ingest_sops
 
-def clear_old_chunks():
-    load_dotenv()
-    db_url = os.getenv("DATABASE_URL")
-    if not db_url:
-        print("Error: DATABASE_URL is not set.")
-        return False
-    
+
+def clear_and_recreate_vector_tables() -> bool:
     try:
-        conn = psycopg2.connect(db_url)
-        conn.autocommit = True
+        conn = _get_db_connection(autocommit=True, connect_timeout=25)
         cursor = conn.cursor()
-        
-        # Hapus semua data di tabel LlamaIndex (prefixed dengan 'data_')
+
+        # Drop tabel lama agar dimensi vector(384) diterapkan bersih oleh LlamaIndex & init_db
         for table in ["data_document_chunks", "document_chunks"]:
-            try:
-                cursor.execute(f"DELETE FROM {table};")
-                print(f"-> Berhasil menghapus data lama dari tabel '{table}'.")
-            except Exception as e:
-                print(f"-> Tabel '{table}' tidak ditemukan atau kosong, lewati. ({e})")
-                conn.rollback()
-                conn.autocommit = True
-        
+            cursor.execute(f"DROP TABLE IF EXISTS {table} CASCADE;")
+            print(f"-> Membersihkan tabel '{table}' (jika ada).")
+
         cursor.close()
         conn.close()
-        print("Pembersihan selesai.\n")
+        init_db()
         return True
     except Exception as e:
-        print(f"Error saat membersihkan: {e}")
+        print(f"Error saat membersihkan tabel vector: {e}")
         return False
 
+
 if __name__ == "__main__":
-    print("=" * 50)
-    print("LANGKAH 1: Menghapus chunk SOP lama...")
-    print("=" * 50)
-    
-    if clear_old_chunks():
-        print("=" * 50)
-        print("LANGKAH 2: Re-ingest SOP baru...")
-        print("=" * 50)
-        from ingest import ingest_sops
+    print("=" * 60)
+    print("LANGKAH 1: Reset tabel pgvector untuk dimensi embedding lokal (384)...")
+    print("=" * 60)
+
+    if clear_and_recreate_vector_tables():
+        print("=" * 60)
+        print("LANGKAH 2: Re-ingest seluruh dokumen rujukan dari data/...")
+        print("=" * 60)
         ingest_sops("data")
     else:
-        print("Gagal membersihkan data lama. Re-ingest dibatalkan.")
-
+        print("Gagal menyiapkan tabel pgvector. Re-ingest dibatalkan.")
